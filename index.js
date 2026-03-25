@@ -1,13 +1,5 @@
 require("dotenv").config();
 
-process.on("unhandledRejection", (err) => {
-    console.error("UNHANDLED:", err);
-});
-
-process.on("uncaughtException", (err) => {
-    console.error("UNCAUGHT:", err);
-});
-
 const {
     Client,
     GatewayIntentBits,
@@ -17,251 +9,226 @@ const {
     ButtonBuilder,
     ButtonStyle,
     ChannelType,
-    PermissionsBitField,
-    SlashCommandBuilder,
-    REST,
-    Routes,
-    ModalBuilder,
-    TextInputBuilder,
-    TextInputStyle
+    PermissionsBitField
 } = require("discord.js");
+
+const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
+});
 
 // ===== CONFIG =====
 const TOKEN = process.env.TOKEN;
-const CLIENT_ID = "1475155632796602388";
-const GUILD_ID = "1485268276614529085";
-
-const CATEGORY_ID = "1485350128188526804";
-const SUPPORT_ROLE_ID = "1485268276622921861";
-const VERIFIED_ROLE_ID = "1485268276635238466";
-
-const ROLE_KONKURS = "1485627884084265090";
-const ROLE_PROMOCJE = "1485627057961697500";
-const ROLE_OKAZJE = "1485627401672196146";
 
 const WELCOME_CHANNEL_ID = "1485268277478555819";
 const REGULAMIN_CHANNEL_ID = "1485268277478555822";
 
-const BANNER_URL = "https://i.imgur.com/rlVTz4Z.png";
+const CATEGORY_ID = "1485350128188526804";
+const SUPPORT_ROLE_ID = "1485268276622921861";
+
+const ROLE_OKAZJE = "1485627401672196146";
+const ROLE_PROMOCJE = "1485627057961697500";
+const ROLE_SPRZEDAZ = "1485627401672196146";
+
+const VERIFIED_ROLE_ID = "1485268276635238466";
 // ===================
 
-const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMembers
-    ]
-});
-
-let ticketCounter = 0;
-
-// ===== KOMENDY =====
-const commands = [
-    new SlashCommandBuilder().setName("panel").setDescription("Panel ticketów"),
-    new SlashCommandBuilder().setName("weryfikacja").setDescription("Panel weryfikacji"),
-    new SlashCommandBuilder().setName("panelrole").setDescription("Panel ról")
-].map(cmd => cmd.toJSON());
-
-const rest = new REST({ version: "10" }).setToken(TOKEN);
-
-(async () => {
-    await rest.put(
-        Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-        { body: commands }
-    );
-    console.log("✅ Komendy zarejestrowane");
-})();
-
-client.once("ready", () => {
+// READY
+client.once("clientReady", () => {
     console.log(`🔥 Zalogowano jako ${client.user.tag}`);
 });
 
 // ===== POWITALNIA =====
 client.on("guildMemberAdd", async (member) => {
 
-    const channel = member.guild.channels.cache.get(WELCOME_CHANNEL_ID);
-    if (!channel) return;
-
     const embed = new EmbedBuilder()
         .setColor("#2b2d31")
-        .setTitle("`👋 AveShop × WITAMY`")
+        .setTitle("`📦 AVESHOP × WITAMY`")
         .setDescription(
-`> 📦 Dzięki za dołączenie na serwer **${member.guild.name}**
-> 👤 Dołączono: <t:${Math.floor(member.joinedTimestamp / 1000)}:R>
-> 📊 Jest nas: **${member.guild.memberCount} osób!**
-
-📜 Regulamin: <#${REGULAMIN_CHANNEL_ID}>`
+`> \`📦\` Dzięki za dołączenie na serwer **${member.guild.name}**
+> \`⏱️\` Dołączono: <t:${Math.floor(member.joinedTimestamp / 1000)}:R>
+> \`👥\` Aktualnie jest nas: **${member.guild.memberCount} osób!**`
         )
-        .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
-        .setTimestamp();
+        .setThumbnail(member.user.displayAvatarURL({ dynamic: true }));
 
-    channel.send({ embeds: [embed] });
+    const channel = member.guild.channels.cache.get(WELCOME_CHANNEL_ID);
+    if (channel) channel.send({ embeds: [embed] });
 });
 
 // ===== INTERAKCJE =====
 client.on("interactionCreate", async (interaction) => {
 
-    try {
+    // ===== PANEL TICKET =====
+    if (interaction.isChatInputCommand() && interaction.commandName === "panel") {
 
-        // ===== TICKETY =====
-        if (interaction.isChatInputCommand() && interaction.commandName === "panel") {
+        const embed = new EmbedBuilder()
+            .setColor("#2b2d31")
+            .setTitle("`📁 AVESHOP × STWÓRZ TICKET`")
+            .setDescription(
+`> \`📂\` Wybierz kategorię z menu poniżej, aby utworzyć ticketa!
+> \`✖\` Odpowiedź otrzymasz do 24h, nie ma potrzeby pingowania!`
+            );
 
-            const embed = new EmbedBuilder()
-                .setColor("#1e1f22")
-                .setTitle("AveShop • TICKETY")
-                .setDescription("Wybierz kategorię")
-                .setImage(BANNER_URL);
+        const menu = new StringSelectMenuBuilder()
+            .setCustomId("ticket")
+            .setPlaceholder("Nie wybrano żadnej z kategorii...")
+            .addOptions([
+                { label: "🛒 Zakup", value: "🛒 zakup" },
+                { label: "📞 Pomoc", value: "📞 pomoc" },
+                { label: "📝 Rekrutacja", value: "📝 rekrutacja" },
+                { label: "👉 Inne", value: "👉 inne" }
+            ]);
 
-            const menu = new StringSelectMenuBuilder()
-                .setCustomId("ticket_select")
-                .addOptions([
-                    { label: "Zakup", value: "zakup", emoji: "🛒" },
-                    { label: "Pomoc", value: "pomoc", emoji: "❓" },
-                    { label: "Rekrutacja", value: "rekrutacja", emoji: "📋" },
-                    { label: "Inne", value: "inne", emoji: "📩" }
-                ]);
+        return interaction.reply({
+            embeds: [embed],
+            components: [new ActionRowBuilder().addComponents(menu)]
+        });
+    }
 
-            await interaction.reply({
-                embeds: [embed],
-                components: [new ActionRowBuilder().addComponents(menu)]
-            });
-        }
+    // ===== TWORZENIE TICKETA =====
+    if (interaction.isStringSelectMenu() && interaction.customId === "ticket") {
 
-        if (interaction.isStringSelectMenu()) {
+        const type = interaction.values[0];
 
-            await interaction.deferReply({ ephemeral: true });
+        const channel = await interaction.guild.channels.create({
+            name: `ticket-${type}`,
+            type: ChannelType.GuildText,
+            parent: CATEGORY_ID,
+            permissionOverwrites: [
+                { id: interaction.guild.id, deny: [PermissionsBitField.Flags.ViewChannel] },
+                { id: interaction.user.id, allow: [PermissionsBitField.Flags.ViewChannel] },
+                { id: SUPPORT_ROLE_ID, allow: [PermissionsBitField.Flags.ViewChannel] }
+            ]
+        });
 
-            ticketCounter++;
-            const type = interaction.values[0];
+        const embed = new EmbedBuilder()
+            .setColor("#2b2d31")
+            .setTitle(`\`🛒 AVESHOP × ${type.toUpperCase()}\``)
+            .setDescription(
+`> \`👤\` **Informacje o użytkowniku:**
+> \`┗\` Ping: ${interaction.user}
+> \`┗\` Nick: **${interaction.user.username}**
+> \`┗\` ID: \`${interaction.user.id}\``
+            )
+            .setThumbnail(interaction.user.displayAvatarURL({ dynamic: true }));
 
-            const channel = await interaction.guild.channels.create({
-                name: `ticket-${type}-${ticketCounter}`,
-                type: ChannelType.GuildText,
-                parent: CATEGORY_ID,
-                permissionOverwrites: [
-                    { id: interaction.guild.id, deny: [PermissionsBitField.Flags.ViewChannel] },
-                    { id: interaction.user.id, allow: [PermissionsBitField.Flags.ViewChannel] },
-                    { id: SUPPORT_ROLE_ID, allow: [PermissionsBitField.Flags.ViewChannel] }
-                ]
-            });
-
-            const btn = new ButtonBuilder()
+        const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
                 .setCustomId("close_ticket")
-                .setLabel("🔒 Zamknij")
-                .setStyle(ButtonStyle.Danger);
+                .setLabel("Zamknij")
+                .setStyle(ButtonStyle.Danger),
 
-            await channel.send({
-                content: `<@&${SUPPORT_ROLE_ID}>`,
-                components: [new ActionRowBuilder().addComponents(btn)]
-            });
+            new ButtonBuilder()
+                .setCustomId("take_ticket")
+                .setLabel("Przejmij")
+                .setStyle(ButtonStyle.Success)
+        );
 
-            await interaction.editReply({ content: `✅ ${channel}` });
-        }
+        await channel.send({
+            content: `<@&${SUPPORT_ROLE_ID}>`,
+            embeds: [embed],
+            components: [row]
+        });
 
-        if (interaction.isButton() && interaction.customId === "close_ticket") {
+        return interaction.reply({ content: `✅ ${channel}`, ephemeral: true });
+    }
+
+    // ===== PRZYCISKI =====
+    if (interaction.isButton()) {
+
+        if (interaction.customId === "close_ticket") {
             await interaction.reply({ content: "Zamykanie...", ephemeral: true });
             setTimeout(() => interaction.channel.delete(), 3000);
         }
 
-        // ===== WERYFIKACJA =====
-        if (interaction.commandName === "weryfikacja") {
-
-            const embed = new EmbedBuilder()
-                .setTitle("👑 Weryfikacja")
-                .setDescription("Kliknij przycisk");
-
-            const btn = new ButtonBuilder()
-                .setCustomId("verify")
-                .setLabel("Zweryfikuj")
-                .setStyle(ButtonStyle.Success);
-
-            return interaction.reply({
-                embeds: [embed],
-                components: [new ActionRowBuilder().addComponents(btn)]
+        if (interaction.customId === "take_ticket") {
+            await interaction.reply({
+                content: `🎫 Ticket przejęty przez ${interaction.user}`,
+                ephemeral: false
             });
         }
 
-        if (interaction.isButton() && interaction.customId === "verify") {
-
-            const a = Math.floor(Math.random() * 10);
-            const b = Math.floor(Math.random() * 10);
-            const answer = a + b;
-
-            const modal = new ModalBuilder()
-                .setCustomId(`verify_${answer}`)
-                .setTitle("Weryfikacja")
-                .addComponents(
-                    new ActionRowBuilder().addComponents(
-                        new TextInputBuilder()
-                            .setCustomId("ans")
-                            .setLabel(`${a}+${b}`)
-                            .setStyle(TextInputStyle.Short)
-                    )
-                );
-
-            return interaction.showModal(modal);
+        if (interaction.customId === "verify") {
+            await interaction.member.roles.add(VERIFIED_ROLE_ID);
+            return interaction.reply({
+                content: "✅ Zweryfikowano!",
+                ephemeral: true
+            });
         }
+    }
 
-        if (interaction.isModalSubmit()) {
+    // ===== WERYFIKACJA =====
+    if (interaction.isChatInputCommand() && interaction.commandName === "weryfikacja") {
 
-            const correct = interaction.customId.split("_")[1];
-            const user = interaction.fields.getTextInputValue("ans");
-
-            if (user === correct) {
-                await interaction.member.roles.add(VERIFIED_ROLE_ID);
-                await interaction.reply({ content: "✅ Zweryfikowany", ephemeral: true });
-            } else {
-                await interaction.reply({ content: "❌ Błąd", ephemeral: true });
-            }
-        }
-
-        // ===== ROLE =====
-        if (interaction.commandName === "panelrole") {
-
-            const embed = new EmbedBuilder()
-                .setDescription(`
-\`\`\`
-📢 POWIADOMIENIA
-\`\`\`
+        const embed = new EmbedBuilder()
+            .setColor("#2b2d31")
+            .setTitle("`✅ AVESHOP × WERYFIKACJA`")
+            .setDescription(
+`> \`✔\` Aby się zweryfikować i otrzymać dostęp do serwera, kliknij poniższy przycisk
 
 \`\`\`
-🎉 Konkursy
-🔥 Promocje
-⚡ Okazje
-\`\`\`
-                `);
-
-            const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId("konkurs").setLabel("Konkursy").setStyle(ButtonStyle.Primary),
-                new ButtonBuilder().setCustomId("promocje").setLabel("Promocje").setStyle(ButtonStyle.Success),
-                new ButtonBuilder().setCustomId("okazje").setLabel("Okazje").setStyle(ButtonStyle.Danger)
+(Po zweryfikowaniu będziemy mogli przywrócić cię na serwer gdy ten dostałby t3rma)
+\`\`\``
             );
 
-            return interaction.reply({ embeds: [embed], components: [row] });
-        }
+        const btn = new ButtonBuilder()
+            .setCustomId("verify")
+            .setLabel("Zweryfikuj")
+            .setStyle(ButtonStyle.Success);
 
-        if (interaction.isButton()) {
-
-            const map = {
-                konkurs: ROLE_KONKURS,
-                promocje: ROLE_PROMOCJE,
-                okazje: ROLE_OKAZJE
-            };
-
-            const roleId = map[interaction.customId];
-            if (!roleId) return;
-
-            if (interaction.member.roles.cache.has(roleId)) {
-                await interaction.member.roles.remove(roleId);
-                await interaction.reply({ content: "❌ Usunięto rolę", ephemeral: true });
-            } else {
-                await interaction.member.roles.add(roleId);
-                await interaction.reply({ content: "✅ Nadano rolę", ephemeral: true });
-            }
-        }
-
-    } catch (err) {
-        console.error(err);
+        return interaction.reply({
+            embeds: [embed],
+            components: [new ActionRowBuilder().addComponents(btn)]
+        });
     }
+
+    // ===== PANEL RÓL =====
+    if (interaction.isChatInputCommand() && interaction.commandName === "panelrole") {
+
+        const embed = new EmbedBuilder()
+            .setColor("#2b2d31")
+            .setTitle("`📢 AVESHOP × POWIADOMIENIA`")
+            .setDescription(
+`\`\`\`
+Wybierz jakie powiadomienia chcesz otrzymywać
+\`\`\``
+            );
+
+        const menu = new StringSelectMenuBuilder()
+            .setCustomId("role")
+            .setPlaceholder("Wybierz opcje")
+            .addOptions([
+                { label: "Okazje", value: "okazje" },
+                { label: "Promocje", value: "promocje" },
+                { label: "Szybka sprzedaż", value: "sprzedaz" }
+            ]);
+
+        return interaction.reply({
+            embeds: [embed],
+            components: [new ActionRowBuilder().addComponents(menu)]
+        });
+    }
+
+    // ===== ROLE =====
+    if (interaction.isStringSelectMenu() && interaction.customId === "role") {
+
+        const map = {
+            okazje: ROLE_OKAZJE,
+            promocje: ROLE_PROMOCJE,
+            sprzedaz: ROLE_SPRZEDAZ
+        };
+
+        const role = map[interaction.values[0]];
+        if (!role) return;
+
+        if (interaction.member.roles.cache.has(role)) {
+            await interaction.member.roles.remove(role);
+            return interaction.reply({ content: "❌ Usunięto rolę", ephemeral: true });
+        } else {
+            await interaction.member.roles.add(role);
+            return interaction.reply({ content: "✅ Nadano rolę", ephemeral: true });
+        }
+    }
+
 });
 
 client.login(TOKEN);
